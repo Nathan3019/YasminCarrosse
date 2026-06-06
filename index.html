@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carrossel: Desafio de Reflexos</title>
+    <style>
+        :root {
+            --primary: #ffcc00;
+            --secondary: #0055ff;
+            --danger: #ff4444;
+            --bg-color: #f0f8ff;
+        }
+
+        * { margin: 0; padding: 0; box-box: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        body {
+            background: var(--bg-color);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(to bottom, #87CEEB, #E0F6FF);
+            border-bottom: 20px solid #4CAF50;
+            overflow: hidden;
+            cursor: none;
+        }
+
+        #player {
+            position: absolute;
+            bottom: 30px;
+            width: 80px;
+            height: 100px;
+            background: url('https://cdn-icons-png.flaticon.com/512/3429/3429402.png') no-repeat center bottom;
+            background-size: contain;
+            transition: transform 0.1s ease-out;
+            z-index: 10;
+        }
+
+        .item {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            animation: rotate 2s linear infinite;
+        }
+
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .stats {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 15px;
+            font-weight: bold;
+            color: var(--secondary);
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+            border: 3px solid var(--secondary);
+        }
+
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 0 50px rgba(0,0,0,0.3);
+        }
+
+        button {
+            padding: 10px 25px;
+            background: var(--secondary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        button:hover { background: #003db3; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="ui-layer">
+            <div class="stats">Pontos: <span id="score">0</span></div>
+            <div class="stats" style="color: var(--danger)">Vidas: <span id="lives">3</span></div>
+        </div>
+
+        <div id="player"></div>
+
+        <div id="game-over">
+            <h1>Fim de Jogo!</h1>
+            <p>A diretora Olívia te pegou...</p>
+            <p id="final-score">Pontuação: 0</p>
+            <button onclick="location.reload()">Tentar Novamente</button>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const player = document.getElementById('player');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const gameOverEl = document.getElementById('game-over');
+        
+        let score = 0;
+        let lives = 3;
+        let gameActive = true;
+        let speed = 4;
+
+        // Movimentação do Personagem (Cirilo fugindo das notas baixas!)
+        document.addEventListener('mousemove', (e) => {
+            if(!gameActive) return;
+            let x = e.clientX - player.offsetWidth / 2;
+            // Limites da tela
+            if (x < 0) x = 0;
+            if (x > window.innerWidth - player.offsetWidth) x = window.innerWidth - player.offsetWidth;
+            player.style.left = x + 'px';
+        });
+
+        // Fábrica de itens (Flores da Maria Joaquina vs Notas da Olívia)
+        function createItem() {
+            if(!gameActive) return;
+
+            const item = document.createElement('div');
+            item.classList.add('item');
+            
+            const isGood = Math.random() > 0.3;
+            item.innerHTML = isGood ? '🌻' : '📝';
+            item.dataset.type = isGood ? 'good' : 'bad';
+            
+            item.style.left = Math.random() * (window.innerWidth - 50) + 'px';
+            item.style.top = '-50px';
+            container.appendChild(item);
+
+            fall(item);
+            setTimeout(createItem, Math.max(500, 1500 - (score * 10))); // Fica mais rápido conforme pontua
+        }
+
+        function fall(item) {
+            let top = parseInt(item.style.top);
+            
+            const interval = setInterval(() => {
+                if(!gameActive) {
+                    clearInterval(interval);
+                    return;
+                }
+
+                top += speed;
+                item.style.top = top + 'px';
+
+                // Checar Colisão
+                if (checkCollision(player, item)) {
+                    if (item.dataset.type === 'good') {
+                        score += 10;
+                        scoreEl.innerText = score;
+                        if(score % 50 === 0) speed += 0.5; // Aumenta dificuldade
+                    } else {
+                        lives--;
+                        livesEl.innerText = lives;
+                        container.style.backgroundColor = '#ffcccc';
+                        setTimeout(() => container.style.backgroundColor = 'transparent', 100);
+                        if (lives <= 0) endGame();
+                    }
+                    clearInterval(interval);
+                    item.remove();
+                }
+
+                // Saiu da tela
+                if (top > window.innerHeight) {
+                    clearInterval(interval);
+                    item.remove();
+                }
+            }, 1000/60);
+        }
+
+        function checkCollision(rect1, rect2) {
+            const r1 = rect1.getBoundingClientRect();
+            const r2 = rect2.getBoundingClientRect();
+            return !(r1.right < r2.left || r1.left > r2.right || r1.bottom < r2.top || r1.top > r2.bottom);
+        }
+
+        function endGame() {
+            gameActive = false;
+            gameOverEl.style.display = 'block';
+            document.getElementById('final-score').innerText = `Pontuação Final: ${score}`;
+        }
+
+        // Iniciar
+        createItem();
+    </script>
+</body>
+</html>
